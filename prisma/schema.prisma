@@ -116,6 +116,8 @@ model ChargePoint {
   addressStreet    String?
   addressCity      String?
   addressState     String?
+  latitude         Float?
+  longitude        Float?
   isRegistered     Boolean         @default(true) // controla Accepted/Rejected no BootNotification
   lastHeartbeatAt  DateTime? // atualizado pelo serviço OCPP a cada Heartbeat recebido
   pricingProfileId String?

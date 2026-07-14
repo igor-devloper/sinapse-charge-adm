@@ -136,6 +136,13 @@ export function ChargerRegistration({
                   <Field name="addressCity" label="Cidade" />
                   <Field name="addressState" label="UF" />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field name="latitude" label="Latitude" type="number" />
+                  <Field name="longitude" label="Longitude" type="number" />
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Coordenadas são opcionais, mas permitem exibir o carregador no mapa do aplicativo. No Google Maps, toque no local para copiar latitude e longitude.
+                </p>
                 <Field
                   name="connectorCount"
                   label="Quantidade de conectores"
@@ -171,6 +178,7 @@ function Field(props: {
       {props.label}
       <input
         {...props}
+        step={props.type === "number" ? "any" : undefined}
         className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-500"
       />
     </label>
