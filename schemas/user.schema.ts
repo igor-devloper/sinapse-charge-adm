@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+export const createCompanySchema = z.object({
+  name: z.string().trim().min(2, "Informe o nome da empresa."),
+  cnpj: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().length(14, "Informe um CNPJ válido.")),
+  adminName: z.string().trim().min(2, "Informe o nome do administrador."),
+  adminEmail: z.string().trim().toLowerCase().email("Informe um e-mail válido."),
+  adminPhone: z.string().trim().optional(),
+  adminPassword: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
+});
+
+export type CreateCompanyInput = z.input<typeof createCompanySchema>;
+
+export const createManagedUserSchema = z.object({
+  name: z.string().trim().min(2, "Informe o nome do usuário."),
+  email: z.string().trim().toLowerCase().email("Informe um e-mail válido."),
+  phone: z.string().trim().optional(),
+  password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
+  companyId: z.string().trim().optional(),
+});
+
+export const createDriverSchema = z.object({
+  name: z.string().trim().min(2, "Informe seu nome completo."),
+  email: z.string().trim().toLowerCase().email("Informe um e-mail válido."),
+  phone: z.string().trim().min(8, "Informe seu telefone."),
+  docNumber: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().length(11, "Informe um CPF válido.")),
+  password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
+});
