@@ -109,9 +109,15 @@ export function ChargerRegistration({
                 <Field name="description" label="Nome da estação" required />
                 <label className="block text-xs font-bold text-slate-700">
                   Código OCPP do carregador
-                  <input name="chargeBoxId" required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-500" />
+                  <input
+                    name="chargeBoxId"
+                    required
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-500"
+                  />
                   <span className="mt-2 block text-[11px] font-normal leading-relaxed text-slate-500">
-                    É o código único que identifica o equipamento na plataforma. Você o encontra na etiqueta, no manual ou no menu de configuração do fabricante. Exemplo: CP-SP-001.
+                    É o código único que identifica o equipamento na plataforma.
+                    Você o encontra na etiqueta, no manual ou no menu de
+                    configuração do fabricante. Exemplo: CP-SP-001.
                   </span>
                 </label>
                 {companies.length > 0 && (
@@ -141,7 +147,9 @@ export function ChargerRegistration({
                   <Field name="longitude" label="Longitude" type="number" />
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-500">
-                  Coordenadas são opcionais, mas permitem exibir o carregador no mapa do aplicativo. No Google Maps, toque no local para copiar latitude e longitude.
+                  Coordenadas são opcionais, mas permitem exibir o carregador no
+                  mapa do aplicativo. No Google Maps, toque no local para copiar
+                  latitude e longitude.
                 </p>
                 <Field
                   name="connectorCount"
@@ -150,6 +158,22 @@ export function ChargerRegistration({
                   defaultValue="1"
                   required
                 />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    name="pricePerKwh"
+                    label="Preço ao motorista (R$/kWh)"
+                    type="number"
+                    defaultValue="2.20"
+                    required
+                  />
+                  <Field
+                    name="costPerKwh"
+                    label="Repasse à empresa (R$/kWh)"
+                    type="number"
+                    defaultValue="0.90"
+                    required
+                  />
+                </div>
                 {error && <p className="text-sm text-red-600">{error}</p>}
                 <button
                   disabled={loading}

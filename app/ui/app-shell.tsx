@@ -123,7 +123,7 @@ const nav = [
   { label: "Recargas", href: "#", icon: "bolt" },
   { label: "Usuários", href: "/usuarios", icon: "users" },
   { label: "Empresas", href: "/empresas", icon: "building" },
-  { label: "Financeiro", href: "#", icon: "card" },
+  { label: "Financeiro", href: "/financeiro", icon: "card" },
   { label: "Relatórios", href: "#", icon: "chart" },
 ] as const;
 export function Brand({ light = false }: { light?: boolean }) {
@@ -179,19 +179,27 @@ export async function AppShell({
       <aside className="hidden min-h-screen flex-col bg-[#2b2926] px-4 py-6 lg:flex">
         <div className="mx-11 flex ">
           <Brand light />
-          <h1 className="text-[#aaa398] font-bold font-display">Sinapse Charge</h1>
+          <h1 className="text-[#aaa398] font-bold font-display">
+            Sinapse Charge
+          </h1>
         </div>
         <nav className="mt-10 space-y-1">
-          {nav.filter((item) => item.label !== "Empresas" || currentUser.role === "PLATFORM_ADMIN").map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${active === item.label ? "bg-[#f5a800] text-[#2b2926]" : "text-[#c8c1b7] hover:bg-white/5 hover:text-white"}`}
-            >
-              <Icon name={item.icon} className="size-[18px]" />
-              {item.label}
-            </Link>
-          ))}
+          {nav
+            .filter(
+              (item) =>
+                item.label !== "Empresas" ||
+                currentUser.role === "PLATFORM_ADMIN",
+            )
+            .map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${active === item.label ? "bg-[#f5a800] text-[#2b2926]" : "text-[#c8c1b7] hover:bg-white/5 hover:text-white"}`}
+              >
+                <Icon name={item.icon} className="size-[18px]" />
+                {item.label}
+              </Link>
+            ))}
         </nav>
         <div className="mt-auto space-y-1 border-t border-white/10 pt-5">
           <Link

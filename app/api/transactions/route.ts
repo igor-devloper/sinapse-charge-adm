@@ -5,18 +5,10 @@ import { prisma } from "@/lib/db";
 
 export async function GET(request: Request) {
   const user = await getUserFromRequest(request);
-
   if (!user) {
     return NextResponse.json(
       { error: "Sessão inválida ou expirada." },
       { status: 401 },
-    );
-  }
-
-  if (user.role !== "DRIVER") {
-    return NextResponse.json(
-      { error: "O histórico de recargas é exclusivo para motoristas." },
-      { status: 403 },
     );
   }
 
@@ -33,6 +25,7 @@ export async function GET(request: Request) {
               addressStreet: true,
               addressCity: true,
               addressState: true,
+              company: { select: { id: true, name: true } },
             },
           },
         },

@@ -13,8 +13,11 @@ function unauthorized() {
 export async function GET(request: Request) {
   const user = await getUserFromRequest(request);
   if (!user) return unauthorized();
-  const companyId = new URL(request.url).searchParams.get("companyId");
+  const searchParams = new URL(request.url).searchParams;
+  const companyId = searchParams.get("companyId");
+  const publicScope = searchParams.get("scope") === "public";
   if (
+    !publicScope &&
     user.role === "COMPANY_ADMIN" &&
     (!user.companyId || (companyId && companyId !== user.companyId))
   ) {
@@ -26,7 +29,7 @@ export async function GET(request: Request) {
 
   const chargePoints = await prisma.chargePoint.findMany({
     where:
-      user.role === "DRIVER"
+      publicScope || user.role === "DRIVER"
         ? { isRegistered: true }
         : {
             companyId:
@@ -98,6 +101,13 @@ export async function POST(request: Request) {
   };
   const latitude = parseCoordinate(body.latitude);
   const longitude = parseCoordinate(body.longitude);
+  const parseMoneyToCents = (value: unknown) => {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const number = Number(String(value).replace(",", "."));
+    return Number.isFinite(number) ? Math.round(number * 100) : null;
+  };
+  const pricePerKwhCents = parseMoneyToCents(body.pricePerKwh);
+  const costPerKwhCents = parseMoneyToCents(body.costPerKwh);
 
   if (
     (latitude !== null &&
@@ -110,40 +120,62 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (
+    pricePerKwhCents === null ||
+    pricePerKwhCents <= 0 ||
+    costPerKwhCents === null ||
+    costPerKwhCents < 0
+  ) {
+    return NextResponse.json(
+      { error: "Informe o preço e o repasse por kWh." },
+      { status: 400 },
+    );
+  }
 
   try {
-    const chargePoint = await prisma.chargePoint.create({
-      data: {
-        companyId,
-        chargeBoxId,
-        description:
-          typeof body.description === "string"
-            ? body.description.trim() || null
-            : null,
-        addressStreet:
-          typeof body.addressStreet === "string"
-            ? body.addressStreet.trim() || null
-            : null,
-        addressCity:
-          typeof body.addressCity === "string"
-            ? body.addressCity.trim() || null
-            : null,
-        addressState:
-          typeof body.addressState === "string"
-            ? body.addressState.trim() || null
-            : null,
-        latitude,
-        longitude,
-        connectors: {
-          create: Array.from({ length: connectorCount }, (_, index) => ({
-            connectorId: index + 1,
-          })),
+    const chargePoint = await prisma.$transaction(async (tx) => {
+      const pricingProfile = await tx.pricingProfile.create({
+        data: {
+          name: `Tarifa ${chargeBoxId}`,
+          pricePerKwhCents,
+          costPerKwhCents,
         },
-      },
-      include: {
-        connectors: true,
-        company: { select: { id: true, name: true } },
-      },
+      });
+      return tx.chargePoint.create({
+        data: {
+          companyId,
+          chargeBoxId,
+          description:
+            typeof body.description === "string"
+              ? body.description.trim() || null
+              : null,
+          addressStreet:
+            typeof body.addressStreet === "string"
+              ? body.addressStreet.trim() || null
+              : null,
+          addressCity:
+            typeof body.addressCity === "string"
+              ? body.addressCity.trim() || null
+              : null,
+          addressState:
+            typeof body.addressState === "string"
+              ? body.addressState.trim() || null
+              : null,
+          latitude,
+          longitude,
+          pricingProfileId: pricingProfile.id,
+          connectors: {
+            create: Array.from({ length: connectorCount }, (_, index) => ({
+              connectorId: index + 1,
+            })),
+          },
+        },
+        include: {
+          connectors: true,
+          company: { select: { id: true, name: true } },
+          pricingProfile: true,
+        },
+      });
     });
     const baseUrl = (
       process.env.OCPP_PUBLIC_URL ||

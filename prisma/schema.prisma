@@ -21,8 +21,10 @@ model Company {
   cnpj      String   @unique
   createdAt DateTime @default(now())
 
-  users        User[]
-  chargePoints ChargePoint[]
+  users            User[]
+  chargePoints     ChargePoint[]
+  financialEntries CompanyFinancialEntry[]
+  settlements      CompanySettlement[]
 }
 
 enum UserRole {
@@ -47,20 +49,23 @@ model User {
 
   createdAt DateTime @default(now())
 
-  wallet       Wallet?
-  cards        Card[]
-  rfidTags     RfidTag[]
-  transactions Transaction[]
-  sessions     AuthSession[]
+  wallet              Wallet?
+  cards               Card[]
+  rfidTags            RfidTag[]
+  transactions        Transaction[]
+  sessions            AuthSession[]
   mercadoPagoPayments MercadoPagoPayment[]
 }
 
 model MercadoPagoPayment {
-  paymentId  String   @id
-  userId     String
-  user       User     @relation(fields: [userId], references: [id])
-  amountCents Int
-  processedAt DateTime @default(now())
+  paymentId        String       @id
+  userId           String
+  user             User         @relation(fields: [userId], references: [id])
+  amountCents      Int
+  providerFeeCents Int?
+  netAmountCents   Int?
+  processedAt      DateTime     @default(now())
+  walletEntry      WalletEntry?
 
   @@index([userId])
 }
@@ -78,11 +83,43 @@ model AuthSession {
 }
 
 model Wallet {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id])
-  balanceCents Int      @default(0)
-  updatedAt    DateTime @updatedAt
+  id                   String        @id @default(cuid())
+  userId               String        @unique
+  user                 User          @relation(fields: [userId], references: [id])
+  balanceCents         Int           @default(0)
+  reservedBalanceCents Int           @default(0)
+  updatedAt            DateTime      @updatedAt
+  entries              WalletEntry[]
+}
+
+enum WalletEntryType {
+  PIX_CREDIT
+  CHARGE_RESERVATION
+  CHARGE_DEBIT
+  RESERVATION_RELEASE
+  REFUND
+  ADMIN_ADJUSTMENT
+}
+
+model WalletEntry {
+  id                   String              @id @default(cuid())
+  walletId             String
+  wallet               Wallet              @relation(fields: [walletId], references: [id])
+  type                 WalletEntryType
+  amountCents          Int
+  reservedDeltaCents   Int                 @default(0)
+  balanceAfterCents    Int
+  reservedAfterCents   Int
+  description          String
+  idempotencyKey       String              @unique
+  transactionId        String?
+  transaction          Transaction?        @relation(fields: [transactionId], references: [id])
+  mercadoPagoPaymentId String?             @unique
+  mercadoPagoPayment   MercadoPagoPayment? @relation(fields: [mercadoPagoPaymentId], references: [paymentId])
+  createdAt            DateTime            @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([transactionId])
 }
 
 // Cartão tokenizado via Checkout Transparente do Mercado Pago.
@@ -154,21 +191,76 @@ model PricingProfile {
 }
 
 model Transaction {
-  id                String        @id @default(cuid())
-  uuid              String        @unique @default(uuid())
-  connectorId       String
-  connector         Connector     @relation(fields: [connectorId], references: [id])
-  userId            String?
-  user              User?         @relation(fields: [userId], references: [id])
-  ocppTransactionId Int? // id numérico retornado pelo StartTransaction do OCPP
-  paymentType       PaymentType
-  paymentStatus     PaymentStatus @default(PENDING)
-  startTimestamp    DateTime
-  stopTimestamp     DateTime?
-  energyWh          Int?
-  costCents         Int? // custo pra plataforma
-  incomeCents       Int? // valor cobrado do usuário
-  createdAt         DateTime      @default(now())
+  id                    String                 @id @default(cuid())
+  uuid                  String                 @unique @default(uuid())
+  connectorId           String
+  connector             Connector              @relation(fields: [connectorId], references: [id])
+  userId                String?
+  user                  User?                  @relation(fields: [userId], references: [id])
+  ocppTransactionId     Int? // id numérico retornado pelo StartTransaction do OCPP
+  meterStartWh          Int?
+  paymentType           PaymentType
+  paymentStatus         PaymentStatus          @default(PENDING)
+  startTimestamp        DateTime
+  stopTimestamp         DateTime?
+  energyWh              Int?
+  costCents             Int? // custo pra plataforma
+  incomeCents           Int? // valor cobrado do usuário
+  reservedAmountCents   Int?
+  reservationActive     Boolean                @default(false)
+  calculatedAmountCents Int?
+  companyPayableCents   Int?
+  platformMarginCents   Int?
+  stopRequestedAt       DateTime?
+  createdAt             DateTime               @default(now())
+  walletEntries         WalletEntry[]
+  companyFinancialEntry CompanyFinancialEntry?
+}
+
+enum CompanyFinancialEntryType {
+  CHARGE_PAYABLE
+  REVERSAL
+  ADJUSTMENT
+}
+
+model CompanyFinancialEntry {
+  id             String                    @id @default(cuid())
+  companyId      String
+  company        Company                   @relation(fields: [companyId], references: [id])
+  transactionId  String?                   @unique
+  transaction    Transaction?              @relation(fields: [transactionId], references: [id])
+  settlementId   String?
+  settlement     CompanySettlement?        @relation(fields: [settlementId], references: [id])
+  type           CompanyFinancialEntryType
+  amountCents    Int
+  description    String
+  idempotencyKey String                    @unique
+  createdAt      DateTime                  @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([settlementId])
+}
+
+enum CompanySettlementStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+model CompanySettlement {
+  id          String                  @id @default(cuid())
+  companyId   String
+  company     Company                 @relation(fields: [companyId], references: [id])
+  periodStart DateTime
+  periodEnd   DateTime
+  amountCents Int
+  status      CompanySettlementStatus @default(PENDING)
+  paidAt      DateTime?
+  notes       String?
+  entries     CompanyFinancialEntry[]
+  createdAt   DateTime                @default(now())
+
+  @@index([companyId, status])
 }
 
 enum PaymentType {
