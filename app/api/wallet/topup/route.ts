@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   try {
+    const idempotencyKey = randomUUID();
     const payment = await getMercadoPagoClients().payment.create({
       body: {
         transaction_amount: parsed.data.amountCents / 100,
@@ -25,8 +26,10 @@ export async function POST(request: Request) {
         payment_method_id: "pix",
         payer: { email: user.email },
         metadata: { userId: user.id },
+        external_reference: `wallet:${user.id}:${idempotencyKey}`,
+        notification_url: `${new URL(request.url).origin}/api/webhooks/mercadopago`,
       },
-      requestOptions: { idempotencyKey: randomUUID() },
+      requestOptions: { idempotencyKey },
     });
     const data = payment.point_of_interaction?.transaction_data;
     return NextResponse.json({
