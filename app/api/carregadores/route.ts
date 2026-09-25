@@ -40,6 +40,9 @@ export async function GET(request: Request) {
     include: {
       connectors: true,
       company: { select: { id: true, name: true } },
+      pricingProfile: {
+        select: { pricePerKwhCents: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });

@@ -127,6 +127,7 @@ export async function POST(request: Request) {
     );
   }
 
+  const chargingTestMode = process.env.CHARGING_TEST_MODE === "true";
   let transaction;
   try {
     transaction = await prisma.$transaction(
@@ -152,8 +153,11 @@ export async function POST(request: Request) {
         });
         const availableCents =
           wallet.balanceCents - wallet.reservedBalanceCents;
-        const reservationCents = parsed.data.limitCents ?? availableCents;
-        if (reservationCents <= 0 || availableCents < reservationCents) {
+        const reservationCents = chargingTestMode
+          ? 0
+          : (parsed.data.limitCents ?? availableCents);
+        if (!chargingTestMode &&
+            (reservationCents <= 0 || availableCents < reservationCents)) {
           throw new StartError(
             "Saldo disponível insuficiente para o limite escolhido.",
             402,
@@ -167,9 +171,10 @@ export async function POST(request: Request) {
             paymentType: "WALLET",
             startTimestamp: new Date(),
             reservedAmountCents: reservationCents,
-            reservationActive: true,
+            reservationActive: !chargingTestMode,
           },
         });
+        if (chargingTestMode) return created;
         const updatedWallet = await tx.wallet.update({
           where: { id: wallet.id },
           data: {
