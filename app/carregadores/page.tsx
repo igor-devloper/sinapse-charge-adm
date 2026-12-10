@@ -9,6 +9,19 @@ import { PricingEditor } from "./pricing-editor";
 
 const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
+// "Preparing" não garante cabo plugado: também ocorre após um comando remoto.
+const OCPP_STATUS_LABELS: Record<string, string> = {
+  Available: "Livre",
+  Preparing: "Preparando",
+  Charging: "Carregando",
+  SuspendedEV: "Pausado pelo veículo",
+  SuspendedEVSE: "Pausado pelo carregador",
+  Finishing: "Finalizando",
+  Reserved: "Reservado",
+  Unavailable: "Indisponível",
+  Faulted: "Com falha",
+};
+
 export default async function ChargersPage() {
   const user = await requireUser();
   if (user.role === "DRIVER") redirect("/");
@@ -94,6 +107,7 @@ export default async function ChargersPage() {
                   <span className="hidden font-mono text-xs text-slate-500 sm:block">
                     {charger.chargeBoxId}
                   </span>
+                  <div>
                   <span
                     className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-bold ${online ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
                   >
@@ -102,6 +116,20 @@ export default async function ChargersPage() {
                     />
                     {online ? "Online" : "Offline"}
                   </span>
+                  {online &&
+                    charger.connectors.map(
+                      ({ id, connectorId, ocppStatus }) =>
+                        ocppStatus && (
+                          <span
+                            key={id}
+                            className="mt-1 block text-[10px] text-slate-500"
+                          >
+                            Conector {connectorId}:{" "}
+                            {OCPP_STATUS_LABELS[ocppStatus] ?? ocppStatus}
+                          </span>
+                        ),
+                    )}
+                  </div>
                   <PricingEditor
                     chargeBoxId={charger.chargeBoxId}
                     pricePerKwhCents={charger.pricingProfile?.pricePerKwhCents}
