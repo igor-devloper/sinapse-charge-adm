@@ -114,7 +114,9 @@ export async function POST(request: Request) {
       { status: 404 },
     );
   }
-  if (connector.status !== "AVAILABLE") {
+  // Com o cabo plugado o carregador fica em "Preparing", salvo como OCCUPIED.
+  // Recargas simultâneas são barradas pela transação PENDING e pelo carregador.
+  if (connector.status === "UNAVAILABLE" || connector.status === "FAULTED") {
     return NextResponse.json(
       { error: "Este conector não está disponível." },
       { status: 409 },
@@ -232,14 +234,15 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         chargeBoxId: chargePoint.chargeBoxId,
         connectorId: parsed.data.connectorId,
-        idTag: user.id,
+        // OCPP 1.6 limita o idTag a 20 caracteres; o cuid do usuário tem 25.
+        idTag: transaction.uuid.replaceAll("-", "").slice(0, 20),
       }),
     });
     const result = (await response.json().catch(() => ({}))) as {
       status?: string;
       error?: string;
     };
-    if (!response.ok || result.status === "Rejected") {
+    if (!response.ok || result.status !== "Accepted") {
       throw new Error(result.error || "Comando rejeitado pelo carregador.");
     }
     return NextResponse.json(transaction, { status: 201 });

@@ -170,6 +170,7 @@ model Connector {
   connectorId   Int // número do conector dentro do carregador (1, 2...)
   type          String          @default("Type2")
   status        ConnectorStatus @default(AVAILABLE)
+  ocppStatus    String? // status original do OCPP 1.6 (Available, Preparing, Charging...)
   transactions  Transaction[]
 
   @@unique([chargePointId, connectorId])
