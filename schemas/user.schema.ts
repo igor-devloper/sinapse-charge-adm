@@ -26,3 +26,10 @@ export const createDriverSchema = z.object({
   docNumber: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().length(11, "Informe um CPF válido.")),
   password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
 });
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Informe sua senha para excluir a conta."),
+  // O saldo restante não é reembolsado automaticamente: o app só envia true
+  // depois de avisar o usuário que ele será perdido.
+  acceptBalanceLoss: z.boolean().optional().default(false),
+});
