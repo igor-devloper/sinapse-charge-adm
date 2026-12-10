@@ -20,6 +20,16 @@ export const startTransactionSchema = z.object({
     .optional(),
 });
 
+export const walletStatementQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int("Limite inválido.")
+    .min(1, "O limite mínimo é 1.")
+    .max(100, "O limite máximo é 100.")
+    .default(100),
+  cursor: z.string().trim().min(1).optional(),
+});
+
 export const attachCardSchema = z.object({
   cardToken: z.string().trim().min(1, "Token do cartão obrigatório."),
 });
