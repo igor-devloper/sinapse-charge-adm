@@ -26,3 +26,28 @@ export const createDriverSchema = z.object({
   docNumber: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().length(11, "Informe um CPF válido.")),
   password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
 });
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Informe sua senha para excluir a conta."),
+  // O saldo restante não é reembolsado automaticamente: o app só envia true
+  // depois de avisar o usuário que ele será perdido.
+  acceptBalanceLoss: z.boolean().optional().default(false),
+});
+
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, "Informe seu nome completo.").max(120, "Nome muito longo.").optional(),
+    phone: z.string().trim().min(8, "Informe um telefone válido.").max(20, "Telefone muito longo.").optional(),
+  })
+  .refine((value) => value.name !== undefined || value.phone !== undefined, {
+    message: "Informe o que deseja alterar.",
+  });
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Informe sua senha atual."),
+    newPassword: z.string().min(8, "A nova senha deve ter pelo menos 8 caracteres."),
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: "A nova senha deve ser diferente da atual.",
+  });

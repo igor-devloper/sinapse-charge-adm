@@ -67,6 +67,11 @@ export async function POST(
     if (!response.ok || result.status !== "Accepted") {
       throw new Error(result.error || "Comando rejeitado pelo carregador.");
     }
+    // Registra quando o pedido de parada foi aceito pelo carregador.
+    // Falha aqui não pode virar erro: o carregador já aceitou o comando.
+    await prisma.transaction
+      .update({ where: { id }, data: { stopRequestedAt: new Date() } })
+      .catch((error) => console.error("stopRequestedAt", error));
     return NextResponse.json({ status: "Accepted" });
   } catch (error) {
     console.error("POST /api/transactions/[id]/stop", error);

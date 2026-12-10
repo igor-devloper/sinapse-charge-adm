@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isValidMercadoPagoSignature } from "@/lib/mercadopago-signature";
 import {
   PaymentReconciliationError,
   reconcilePayment,
@@ -35,6 +36,22 @@ function isPaymentEvent(body: unknown, url: string) {
 }
 
 export async function POST(request: Request) {
+  // Com a chave configurada, só aceita notificações assinadas pelo Mercado
+  // Pago. Sem ela o comportamento antigo continua (a cobrança já é conferida
+  // na API do Mercado Pago em reconcilePayment).
+  const webhookSecret = process.env.MERCADO_PAGO_WEBHOOK_SECRET?.trim();
+  if (webhookSecret) {
+    const valid = isValidMercadoPagoSignature({
+      secret: webhookSecret,
+      signatureHeader: request.headers.get("x-signature"),
+      requestId: request.headers.get("x-request-id"),
+      dataId: new URL(request.url).searchParams.get("data.id"),
+    });
+    if (!valid) {
+      return NextResponse.json({ error: "Assinatura inválida." }, { status: 401 });
+    }
+  }
+
   let body: unknown;
   try {
     body = await request.json();
