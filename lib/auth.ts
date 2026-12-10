@@ -89,7 +89,7 @@ export const getCurrentUser = cache(async () => {
   return findUserByToken(token);
 });
 
-export async function getUserFromRequest(request: Request) {
+function tokenFromRequest(request: Request) {
   const authorization = request.headers.get("authorization");
   const bearerToken = authorization?.startsWith("Bearer ")
     ? authorization.slice(7).trim()
@@ -102,9 +102,22 @@ export async function getUserFromRequest(request: Request) {
     ?.slice(1)
     .join("=");
 
-  return findUserByToken(
-    bearerToken || (token ? decodeURIComponent(token) : undefined),
-  );
+  return bearerToken || (token ? decodeURIComponent(token) : undefined);
+}
+
+export async function getUserFromRequest(request: Request) {
+  return findUserByToken(tokenFromRequest(request));
+}
+
+// Encerra todas as sessões do usuário, exceto a que fez esta requisição.
+export async function revokeOtherSessions(request: Request, userId: string) {
+  const token = tokenFromRequest(request);
+  await prisma.authSession.deleteMany({
+    where: {
+      userId,
+      ...(token ? { tokenHash: { not: hashToken(token) } } : {}),
+    },
+  });
 }
 
 export async function deleteSessionFromRequest(request: Request) {
