@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
 
+import { Prisma } from "@/app/generated/prisma/client";
+import { apiError, canAccessCompany, parseBody, requireAdminRequest } from "@/lib/api";
 import { getUserFromRequest } from "@/lib/auth";
+import { generatePairingToken, generatePublicCode, pairingUrl, provisionalChargeBoxId } from "@/lib/codes";
 import { prisma } from "@/lib/db";
-
-function unauthorized() {
-  return NextResponse.json(
-    { error: "Sessão inválida ou expirada." },
-    { status: 401 },
-  );
-}
+import { logAdminEvent } from "@/lib/events";
+import { createChargerSchema } from "@/schemas/charger.schema";
 
 export async function GET(request: Request) {
   const user = await getUserFromRequest(request);
-  if (!user) return unauthorized();
+  if (!user) return apiError("Sessão inválida ou expirada.", 401);
+
   const searchParams = new URL(request.url).searchParams;
   const companyId = searchParams.get("companyId");
   const publicScope = searchParams.get("scope") === "public";
@@ -21,28 +20,22 @@ export async function GET(request: Request) {
     user.role === "COMPANY_ADMIN" &&
     (!user.companyId || (companyId && companyId !== user.companyId))
   ) {
-    return NextResponse.json(
-      { error: "Você não pode acessar carregadores de outra empresa." },
-      { status: 403 },
-    );
+    return apiError("Você não pode acessar carregadores de outra empresa.", 403);
   }
 
+  // App do motorista: só estações ativas e públicas; se o motorista pertence a uma
+  // empresa (app white-label), só as dela.
+  const driverView = publicScope || user.role === "DRIVER";
   const chargePoints = await prisma.chargePoint.findMany({
-    where:
-      publicScope || user.role === "DRIVER"
-        ? { isRegistered: true }
-        : {
-            companyId:
-              user.role === "COMPANY_ADMIN"
-                ? user.companyId!
-                : (companyId ?? undefined),
-          },
+    where: driverView
+      ? { isRegistered: true, isActive: true, isPublic: true, ...(user.role === "DRIVER" && user.companyId ? { companyId: user.companyId } : {}) }
+      : { companyId: user.role === "COMPANY_ADMIN" ? user.companyId! : (companyId ?? undefined) },
+    // pairingToken é credencial de conexão do carregador: nunca sai numa listagem.
+    omit: { pairingToken: true },
     include: {
       connectors: true,
-      company: { select: { id: true, name: true } },
-      pricingProfile: {
-        select: { pricePerKwhCents: true },
-      },
+      company: { select: { id: true, name: true, slug: true, brandName: true, logoUrl: true, primaryColor: true } },
+      pricingProfile: { select: { pricePerKwhCents: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -51,154 +44,62 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await getUserFromRequest(request);
-  if (!user) return unauthorized();
-  if (user.role === "DRIVER") {
-    return NextResponse.json({ error: "Acesso negado." }, { status: 403 });
+  const auth = await requireAdminRequest(request);
+  if ("response" in auth) return auth.response;
+  const { user } = auth;
+
+  const body = await parseBody(request, createChargerSchema);
+  if ("response" in body) return body.response;
+  const data = body.data;
+
+  const companyId = user.role === "COMPANY_ADMIN" ? user.companyId : (data.companyId ?? null);
+  if (!companyId) return apiError("Informe a empresa do carregador.", 400);
+  if (!canAccessCompany(user, companyId) || (data.companyId && data.companyId !== companyId && user.role === "COMPANY_ADMIN")) {
+    return apiError("Você não pode criar carregadores para outra empresa.", 403);
   }
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
+  if (!company) return apiError("Empresa não encontrada.", 404);
 
-  const body = (await request.json()) as Record<string, unknown>;
-  const requestedCompanyId =
-    typeof body.companyId === "string" ? body.companyId : null;
-  const companyId =
-    user.role === "COMPANY_ADMIN" ? user.companyId : requestedCompanyId;
+  const pairingToken = generatePairingToken();
+  const chargeBoxId = data.chargeBoxId ?? provisionalChargeBoxId(pairingToken);
 
-  if (!companyId) {
-    return NextResponse.json(
-      { error: "Informe a empresa do carregador." },
-      { status: 400 },
-    );
-  }
-  if (
-    user.role === "COMPANY_ADMIN" &&
-    requestedCompanyId &&
-    requestedCompanyId !== user.companyId
-  ) {
-    return NextResponse.json(
-      { error: "Você não pode criar carregadores para outra empresa." },
-      { status: 403 },
-    );
-  }
-
-  const chargeBoxId =
-    typeof body.chargeBoxId === "string" ? body.chargeBoxId.trim() : "";
-  if (!chargeBoxId) {
-    return NextResponse.json(
-      { error: "Informe o identificador do carregador." },
-      { status: 400 },
-    );
-  }
-
-  const connectorCount =
-    typeof body.connectorCount === "number" &&
-    Number.isInteger(body.connectorCount)
-      ? Math.min(Math.max(body.connectorCount, 1), 20)
-      : 1;
-
-  const parseCoordinate = (value: unknown) => {
-    if (typeof value === "number") return value;
-    if (typeof value === "string" && value.trim()) {
-      return Number(value.replace(",", "."));
-    }
-    return null;
-  };
-  const latitude = parseCoordinate(body.latitude);
-  const longitude = parseCoordinate(body.longitude);
-  const parseMoneyToCents = (value: unknown) => {
-    if (typeof value !== "string" && typeof value !== "number") return null;
-    const number = Number(String(value).replace(",", "."));
-    return Number.isFinite(number) ? Math.round(number * 100) : null;
-  };
-  const pricePerKwhCents = parseMoneyToCents(body.pricePerKwh);
-  const costPerKwhCents = parseMoneyToCents(body.costPerKwh);
-
-  if (
-    (latitude !== null &&
-      (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
-    (longitude !== null &&
-      (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
-  ) {
-    return NextResponse.json(
-      { error: "Informe coordenadas válidas." },
-      { status: 400 },
-    );
-  }
-  if (
-    pricePerKwhCents === null ||
-    pricePerKwhCents <= 0 ||
-    costPerKwhCents === null ||
-    costPerKwhCents < 0
-  ) {
-    return NextResponse.json(
-      { error: "Informe o preço e o repasse por kWh." },
-      { status: 400 },
-    );
-  }
-
-  try {
-    const chargePoint = await prisma.$transaction(async (tx) => {
-      const pricingProfile = await tx.pricingProfile.create({
-        data: {
-          name: `Tarifa ${chargeBoxId}`,
-          pricePerKwhCents,
-          costPerKwhCents,
-        },
-      });
-      return tx.chargePoint.create({
-        data: {
-          companyId,
-          chargeBoxId,
-          description:
-            typeof body.description === "string"
-              ? body.description.trim() || null
-              : null,
-          addressStreet:
-            typeof body.addressStreet === "string"
-              ? body.addressStreet.trim() || null
-              : null,
-          addressCity:
-            typeof body.addressCity === "string"
-              ? body.addressCity.trim() || null
-              : null,
-          addressState:
-            typeof body.addressState === "string"
-              ? body.addressState.trim() || null
-              : null,
-          latitude,
-          longitude,
-          pricingProfileId: pricingProfile.id,
-          connectors: {
-            create: Array.from({ length: connectorCount }, (_, index) => ({
-              connectorId: index + 1,
-            })),
+  // O código do QR é aleatório de 6 dígitos: em colisão, sorteia outro.
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      const chargePoint = await prisma.$transaction(async (tx) => {
+        const pricingProfile = await tx.pricingProfile.create({
+          data: { name: `Tarifa ${data.description}`, pricePerKwhCents: data.pricePerKwhCents, costPerKwhCents: data.costPerKwhCents },
+        });
+        return tx.chargePoint.create({
+          data: {
+            companyId,
+            chargeBoxId,
+            publicCode: generatePublicCode(),
+            pairingToken,
+            description: data.description,
+            addressStreet: data.addressStreet ?? null,
+            addressCity: data.addressCity ?? null,
+            addressState: data.addressState ?? null,
+            latitude: data.latitude ?? null,
+            longitude: data.longitude ?? null,
+            isPublic: data.isPublic ?? true,
+            pricingProfileId: pricingProfile.id,
+            connectors: { create: Array.from({ length: data.connectorCount }, (_, index) => ({ connectorId: index + 1 })) },
           },
-        },
-        include: {
-          connectors: true,
-          company: { select: { id: true, name: true } },
-          pricingProfile: true,
-        },
+          select: { id: true, publicCode: true, chargeBoxId: true, description: true },
+        });
       });
-    });
-    const baseUrl = (
-      process.env.OCPP_PUBLIC_URL ||
-      process.env.OCPP_SERVICE_URL ||
-      "wss://ocpp.sinapsecharge.com"
-    )
-      .replace(/^http/, "ws")
-      .replace(/\/$/, "");
-    return NextResponse.json(
-      {
-        ...chargePoint,
-        ocppUrl: `${baseUrl}/ocpp/${encodeURIComponent(chargeBoxId)}`,
-      },
-      { status: 201 },
-    );
-  } catch (error) {
-    console.error("POST /api/carregadores", error);
-    return NextResponse.json(
-      { error: "Não foi possível cadastrar o carregador." },
-      { status: 400 },
-    );
+      await logAdminEvent(chargePoint.id, `Carregador cadastrado por ${user.name}`, { by: user.id }).catch(() => undefined);
+      return NextResponse.json({ ...chargePoint, ocppUrl: pairingUrl(pairingToken) }, { status: 201 });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const target = String((error.meta as { target?: unknown })?.target ?? "");
+        if (target.includes("chargeBoxId")) return apiError("Já existe um carregador com esse ID OCPP.", 409);
+        continue; // colisão de publicCode: tenta de novo
+      }
+      console.error("POST /api/carregadores", error);
+      return apiError("Não foi possível cadastrar o carregador.", 500);
+    }
   }
+  return apiError("Não foi possível gerar o código do QR. Tente novamente.", 503);
 }

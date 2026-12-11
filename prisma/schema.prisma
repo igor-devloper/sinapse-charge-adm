@@ -21,6 +21,14 @@ model Company {
   cnpj      String   @unique
   createdAt DateTime @default(now())
 
+  // White-label: identidade que o painel, a página do QR e o app exibem.
+  slug         String  @unique // usado em URLs públicas e na API de branding
+  brandName    String? // nome exibido ao motorista (cai em name se vazio)
+  logoUrl      String?
+  primaryColor String  @default("#f5a800") // hex #RRGGBB
+  appUrl       String? // link do app (loja/universal link) aberto pelo QR
+  isActive     Boolean @default(true)
+
   users            User[]
   chargePoints     ChargePoint[]
   financialEntries CompanyFinancialEntry[]
@@ -148,7 +156,12 @@ model ChargePoint {
   id               String          @id @default(cuid())
   companyId        String
   company          Company         @relation(fields: [companyId], references: [id])
-  chargeBoxId      String          @unique // mesmo ID usado na URL de conexão OCPP
+  // Identidade OCPP. Nasce provisória ("pendente-xxxx") e é trocada pelo ID real
+  // assim que o carregador conecta pelo link de pareamento (ver pairingToken).
+  chargeBoxId      String          @unique
+  publicCode       String          @unique // código curto impresso no QR (ex.: 482913)
+  pairingToken     String          @unique // segredo embutido na URL OCPP de pareamento
+  pairedAt         DateTime? // nulo = ainda aguardando o primeiro BootNotification
   description      String?
   addressStreet    String?
   addressCity      String?
@@ -157,10 +170,66 @@ model ChargePoint {
   longitude        Float?
   isRegistered     Boolean         @default(true) // controla Accepted/Rejected no BootNotification
   lastHeartbeatAt  DateTime? // atualizado pelo serviço OCPP a cada Heartbeat recebido
+  lastConnectedAt  DateTime?
+  vendor           String? // informado pelo próprio carregador no BootNotification
+  model            String?
+  firmwareVersion  String?
+  serialNumber     String?
+  isActive         Boolean         @default(true) // desabilitar tira do app sem apagar histórico
+  isPublic         Boolean         @default(true)
   pricingProfileId String?
   pricingProfile   PricingProfile? @relation(fields: [pricingProfileId], references: [id])
   connectors       Connector[]
+  events           ChargePointEvent[]
   createdAt        DateTime        @default(now())
+
+  @@index([companyId, createdAt])
+}
+
+enum ChargePointEventType {
+  CONNECTED
+  DISCONNECTED
+  BOOT
+  PAIRED
+  STATUS
+  TRANSACTION_START
+  TRANSACTION_STOP
+  REMOTE_COMMAND
+  REJECTED
+  CONFIG
+  ERROR
+}
+
+// Log operacional do carregador (alimenta a aba "Logs" e o log geral).
+model ChargePointEvent {
+  id            String               @id @default(cuid())
+  chargePointId String
+  chargePoint   ChargePoint          @relation(fields: [chargePointId], references: [id], onDelete: Cascade)
+  type          ChargePointEventType
+  connectorId   Int?
+  message       String
+  data          Json?
+  createdAt     DateTime             @default(now())
+
+  @@index([chargePointId, createdAt])
+  @@index([createdAt])
+}
+
+// Equipamentos que conectaram no servidor OCPP com um ID que ainda não está
+// vinculado a nenhum carregador cadastrado. O admin vincula com um clique.
+model DiscoveredChargePoint {
+  id              String   @id @default(cuid())
+  chargeBoxId     String   @unique
+  vendor          String?
+  model           String?
+  serialNumber    String?
+  firmwareVersion String?
+  remoteAddress   String?
+  attempts        Int      @default(1)
+  firstSeenAt     DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+
+  @@index([lastSeenAt])
 }
 
 model Connector {
@@ -216,6 +285,9 @@ model Transaction {
   createdAt             DateTime               @default(now())
   walletEntries         WalletEntry[]
   companyFinancialEntry CompanyFinancialEntry?
+
+  @@index([connectorId, startTimestamp])
+  @@index([startTimestamp])
 }
 
 enum CompanyFinancialEntryType {

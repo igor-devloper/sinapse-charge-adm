@@ -24,7 +24,7 @@ export function FormLayout({
       <section className="relative hidden overflow-hidden bg-[#2b2926] p-12 text-white lg:flex lg:flex-col">
         <div className="absolute -right-32 top-1/4 size-96 rounded-full bg-[#f5a800]/20 blur-3xl" />
         <div className="absolute -bottom-36 -left-20 size-96 rounded-full bg-[#ef7d00]/15 blur-3xl" />
-        <Brand light />
+        <Brand />
         <div className="relative my-auto max-w-md">
           <span className="mb-7 grid size-14 place-items-center rounded-2xl bg-[#f5a800] text-[#2b2926] shadow-lg shadow-black/20">
             <Icon name="bolt" className="size-7" />

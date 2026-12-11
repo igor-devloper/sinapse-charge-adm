@@ -25,6 +25,8 @@ export const createDriverSchema = z.object({
   phone: z.string().trim().min(8, "Informe seu telefone."),
   docNumber: z.string().transform((value) => value.replace(/\D/g, "")).pipe(z.string().length(11, "Informe um CPF válido.")),
   password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
+  // App white-label: o cadastro nasce vinculado à empresa dona do app.
+  companySlug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]{3,48}$/, "Empresa inválida.").optional(),
 });
 
 export const deleteAccountSchema = z.object({
@@ -51,3 +53,33 @@ export const changePasswordSchema = z
   .refine((value) => value.currentPassword !== value.newPassword, {
     message: "A nova senha deve ser diferente da atual.",
   });
+
+const hexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor no formato #RRGGBB.");
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(500, "Link muito longo.")
+  .refine((value) => !value || /^https?:\/\//i.test(value), "Use um link começando com https://")
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+
+export const companySlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use letras minúsculas, números e hifens.")
+  .min(3, "O identificador precisa de ao menos 3 caracteres.")
+  .max(48, "Identificador muito longo.");
+
+export const updateCompanyBrandingSchema = z
+  .object({
+    name: z.string().trim().min(2, "Informe o nome da empresa.").max(120).optional(),
+    slug: companySlugSchema.optional(),
+    brandName: z.string().trim().max(60, "Nome de exibição muito longo.").transform((v) => v || null).nullable().optional(),
+    logoUrl: optionalUrl,
+    primaryColor: hexColor.optional(),
+    appUrl: optionalUrl,
+    isActive: z.boolean().optional(),
+  })
+  .refine((value) => Object.values(value).some((entry) => entry !== undefined), { message: "Informe o que deseja alterar." });
