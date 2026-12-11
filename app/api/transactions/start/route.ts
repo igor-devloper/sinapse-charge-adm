@@ -96,7 +96,9 @@ export async function POST(request: Request) {
   }
 
   const chargePoint = await prisma.chargePoint.findUnique({
-    where: { chargeBoxId: parsed.data.chargeBoxId },
+    where: parsed.data.publicCode
+      ? { publicCode: parsed.data.publicCode }
+      : { chargeBoxId: parsed.data.chargeBoxId! },
     include: {
       connectors: {
         where: { connectorId: parsed.data.connectorId },
@@ -108,7 +110,7 @@ export async function POST(request: Request) {
     },
   });
   const connector = chargePoint?.connectors[0];
-  if (!chargePoint?.isRegistered || !connector) {
+  if (!chargePoint?.isRegistered || !chargePoint.isActive || !connector) {
     return NextResponse.json(
       { error: "Carregador ou conector não encontrado." },
       { status: 404 },

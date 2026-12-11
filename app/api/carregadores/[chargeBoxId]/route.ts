@@ -20,6 +20,7 @@ export async function GET(
   const { chargeBoxId } = await context.params;
   const chargePoint = await prisma.chargePoint.findUnique({
     where: { chargeBoxId },
+    omit: { pairingToken: true },
     include: {
       connectors: true,
       company: { select: { id: true, name: true } },
@@ -85,6 +86,7 @@ export async function PATCH(
             },
           },
     },
+    omit: { pairingToken: true },
     include: { pricingProfile: true },
   });
   return NextResponse.json(chargePoint);

@@ -4,8 +4,6 @@ import type { ReactNode, SVGProps } from "react";
 
 import logoSinapse from "@/public/icon.png";
 
-import { requireUser } from "@/lib/auth";
-import { LogoutButton } from "./logout-button";
 
 type IconName =
   | "grid"
@@ -117,16 +115,7 @@ export function Icon({
   );
 }
 
-const nav = [
-  { label: "Visão geral", href: "/", icon: "grid" },
-  { label: "Carregadores", href: "/carregadores", icon: "station" },
-  { label: "Recargas", href: "#", icon: "bolt" },
-  { label: "Usuários", href: "/usuarios", icon: "users" },
-  { label: "Empresas", href: "/empresas", icon: "building" },
-  { label: "Financeiro", href: "/financeiro", icon: "card" },
-  { label: "Relatórios", href: "#", icon: "chart" },
-] as const;
-export function Brand({ light = false }: { light?: boolean }) {
+export function Brand() {
   return (
     <Link
       href="/"
@@ -143,102 +132,3 @@ export function Brand({ light = false }: { light?: boolean }) {
   );
 }
 
-const roleLabels = {
-  PLATFORM_ADMIN: "Administrador Sinapse",
-  COMPANY_ADMIN: "Administrador da empresa",
-  DRIVER: "Motorista",
-} as const;
-
-type ShellUser = {
-  name: string;
-  role: keyof typeof roleLabels;
-};
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
-}
-
-export async function AppShell({
-  children,
-  active,
-  user,
-}: {
-  children: ReactNode;
-  active: string;
-  user?: ShellUser;
-}) {
-  const currentUser = user ?? (await requireUser());
-
-  return (
-    <div className="min-h-screen bg-[#f5f3ee] lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="hidden min-h-screen flex-col bg-[#2b2926] px-4 py-6 lg:flex">
-        <div className="mx-11 flex ">
-          <Brand light />
-          <h1 className="text-[#aaa398] font-bold font-display">
-            Sinapse Charge
-          </h1>
-        </div>
-        <nav className="mt-10 space-y-1">
-          {nav
-            .filter(
-              (item) =>
-                item.label !== "Empresas" ||
-                currentUser.role === "PLATFORM_ADMIN",
-            )
-            .map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${active === item.label ? "bg-[#f5a800] text-[#2b2926]" : "text-[#c8c1b7] hover:bg-white/5 hover:text-white"}`}
-              >
-                <Icon name={item.icon} className="size-[18px]" />
-                {item.label}
-              </Link>
-            ))}
-        </nav>
-        <div className="mt-auto space-y-1 border-t border-white/10 pt-5">
-          <Link
-            href="#"
-            className="flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-[#aaa398]"
-          >
-            <Icon name="settings" className="size-[18px]" />
-            Configurações
-          </Link>
-          <Link
-            href="#"
-            className="flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-[#aaa398]"
-          >
-            <Icon name="help" className="size-[18px]" />
-            Ajuda e suporte
-          </Link>
-          <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <span className="grid size-9 place-items-center rounded-full bg-[#ffe09a] text-xs font-bold text-[#6b4500]">
-              {initials(currentUser.name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-white">
-                {currentUser.name}
-              </p>
-              <p className="truncate text-[10px] text-[#8e877d]">
-                {roleLabels[currentUser.role]}
-              </p>
-            </div>
-            <LogoutButton />
-          </div>
-        </div>
-      </aside>
-      <div>
-        <div className="flex items-center justify-between border-b border-[#e7e1d7] bg-white px-5 py-3 lg:hidden">
-          <Brand />
-          <LogoutButton mobile />
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}

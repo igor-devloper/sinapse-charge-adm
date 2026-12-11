@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getUserFromRequest } from "@/lib/auth";
+import { slugify } from "@/lib/codes";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { createCompanySchema } from "@/schemas/user.schema";
@@ -31,10 +32,14 @@ export async function POST(request: Request) {
   const { name, cnpj, adminName, adminEmail, adminPhone, adminPassword } = parsed.data;
 
   try {
+    const base = slugify(name) || "empresa";
+    let slug = base;
+    for (let n = 2; await prisma.company.findUnique({ where: { slug }, select: { id: true } }); n += 1) slug = `${base}-${n}`;
     const company = await prisma.company.create({
       data: {
         name,
         cnpj,
+        slug,
         users: { create: { name: adminName, email: adminEmail, phone: adminPhone || null, passwordHash: await hashPassword(adminPassword), role: "COMPANY_ADMIN" } },
       },
       include: { _count: { select: { chargePoints: true, users: true } } },
